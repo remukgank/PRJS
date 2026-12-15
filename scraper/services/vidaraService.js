@@ -519,7 +519,7 @@ function ffmpegConcat(inputs, outPath) {
   fs.writeFileSync(listPath, lines.join('\n'));
   const cleanup = () => { try { fs.rmSync(listPath, { force: true }); } catch {} };
   // Percobaan pertama: stream-copy (cepat, tanpa re-encode)
-  const copyArgs = ['-hide_banner', '-loglevel', 'error', '-fflags', '+genpts', '-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c', 'copy', outPath];
+  const copyArgs = ['-hide_banner', '-loglevel', 'error', '-fflags', '+genpts', '-y', '-f', 'concat', '-safe', '0', '-i', listPath, '-c', 'copy', '-movflags', '+faststart', outPath];
   return new Promise((resolve, reject) => {
     execFile('ffmpeg', copyArgs, { timeout: 3600000 }, (err) => {
       if (!err) { cleanup(); return resolve(outPath); }

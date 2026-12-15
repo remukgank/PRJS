@@ -3,11 +3,11 @@
  * Scrapes video URLs from reelfren.com (multi-provider aggregator).
  *
  * ReelFren aggregates drama from 16+ providers via a clean JSON API.
- * The API lives on api.reelfren.com (fallback 1x: api.dramafren.org).
+ * The API lives on api.reelfren.net (fallback 1x: api.reelfren.com).
  * Instead of scraping HTML watch pages, we call /api/video directly.
  *
  * API flow:
- *   1. GET https://api.reelfren.com/api/video?provider={p}&id={id}&ep={ep}&lang={lang}&server={sv}&cv=v21
+ *   1. GET https://api.reelfren.net/api/video?provider={p}&id={id}&ep={ep}&lang={lang}&server={sv}&cv=v21
  *      - id = SHORT ID (without slug), e.g. "xvP6Va" not "xvP6Va-wukong-kembali"
  *   2. Response: { videoUrl, qualityList[], totalEpisodes, locked, sourceServer }
  *   3. videoUrl may be proxied: /api/proxy/{provider}?url={encoded_url}
@@ -22,9 +22,9 @@ const axios = require('axios');
 const { execFile } = require('child_process');
 const { logger } = require('../logger');
 
-const API_BASE = 'https://api.reelfren.com'; // migrasi dari api.dramafren.org (503 permanen)
-const API_BASE_LEGACY = 'https://api.dramafren.org'; // fallback 1x bila primer 5xx/network
-const WEB_BASE = 'https://reelfren.com';
+const API_BASE = 'https://api.reelfren.net'; // migrasi dari api.reelfren.com (503 sejak 15 Des 2026)
+const API_BASE_LEGACY = 'https://api.reelfren.com'; // fallback 1x bila primer 5xx/network
+const WEB_BASE = 'https://reelfren.net';
 const FLARESOLVERR_URL = process.env.FLARESOLVERR_URL || 'http://127.0.0.1:8191';
 
 // Validasi stream: probe cepat via ffprobe sebelum download full.
@@ -45,9 +45,9 @@ const PROBE_BACKOFF_MS = 2000;
  * @returns {{ provider: string, id: string, fullId: string, slug: string, ep: number, lang: string } | null}
  */
 function parseReelFrenUrl(text) {
-  // Domain: reelfren.dramafren.org (lama) + reelfren.com (baru). Grup
+  // Domain: reelfren.dramafren.org (lama) + reelfren.com/.net (baru). Grup
   // non-capturing agar indeks m[1..3] tidak bergeser.
-  const m = text.match(/(?:reelfren\.dramafren\.org|reelfren\.com)\/(drama|watch)\/([^/]+)\/([^?&\s]+)/i);
+  const m = text.match(/(?:reelfren\.dramafren\.org|reelfren\.(?:com|net))\/(drama|watch)\/([^/]+)\/([^?&\s]+)/i);
   if (!m) return null;
 
   const provider = m[2];
@@ -162,7 +162,7 @@ async function getReelFrenVideo(provider, fullId, ep, lang = 'id', server = 1, o
         headers: {
           'Accept': 'application/json',
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/151.0.0.0 Safari/537.36',
-          'Origin': 'https://reelfren.com',
+          'Origin': 'https://reelfren.net',
         },
         timeout: 20000,
         validateStatus: (s) => s < 500, // 502/503 jangan throw, handle retry di loop
@@ -320,7 +320,10 @@ async function pickWorkingUrl(candidates, ctx = {}) {
  */
 async function getVideoUrlReelFren(provider, fullId, ep, lang = 'id', opts = {}) {
   let firstFallback = null;
-  for (const server of [1, 2, 3, 4]) {
+  // Melolo: server 1 mengembalikan MP4 HEVC terenkripsi (NAL rusak, video
+  // hitam) dan totalEpisodes salah; server 3 stream bersih + total benar.
+  const servers = provider === 'melolo' ? [3, 1, 2, 4] : [1, 2, 3, 4];
+  for (const server of servers) {
     const result = await getReelFrenVideo(provider, fullId, ep, lang, server, opts);
     if (result.videoUrl) {
       const candidates = [{ label: 'default', url: result.videoUrl }, ...(result.qualityList || [])];
@@ -470,7 +473,7 @@ async function scrapeDramaPage(provider, fullId, lang = 'id', opts = {}) {
     html = await flareGet(dramaUrl, opts.session, 40000);
   } catch (err) {
     logger.warn({ provider, fullId, err: err.message }, 'Drama page fetch failed');
-    return { title: null, synopsis: null, poster: null };
+    return { title: null, synopsis: null, poster: null, totalEpisodes: 0 };
   }
 
   // Primary: DOM selectors from the detail page
@@ -488,10 +491,13 @@ async function scrapeDramaPage(provider, fullId, lang = 'id', opts = {}) {
         .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\s+/g, ' ').trim()
     : null;
 
+  const badgeTotal = html.match(/(\d+)(?:<!-- -->)?\s*Episode/i)
+    || html.match(/\\?"episodes\\?":(\d+)/);
   return {
     title: decode(titleH1?.[1] || ogTitle?.[1])?.replace(/\s*\|.*$/, '').trim() || null,
     synopsis: decode(synopsisP?.[1] || ogDesc?.[1]) || null,
     poster: posterImg?.[1] || ogImage?.[1] || null,
+    totalEpisodes: badgeTotal ? Number(badgeTotal[1]) : 0,
   };
 }
 
@@ -522,6 +528,15 @@ async function getAllEpisodesReelFren(provider, fullId, lang = 'id', opts = {}) 
         const detailCheck = await getDramaDetail(provider, fullId, lang, opts);
         detailMeta = detailCheck;
         const detailTotal = detailCheck.totalEpisodes || detailCheck.videos.length || 0;
+        if (detailTotal <= totalEpisodes) {
+          const pageCheck = await scrapeDramaPage(provider, fullId, lang, opts);
+          if (pageCheck.totalEpisodes > totalEpisodes) {
+            logger.info({ provider, fullId, videoTotal: totalEpisodes, pageTotal: pageCheck.totalEpisodes }, 'Drama page badge has more episodes, using page');
+            episodes = Array.from({ length: pageCheck.totalEpisodes }, (_, i) => ({ ep: i + 1, urlEp: i + 1, url: `${WEB_BASE}/watch/${provider}/${fullId}?ep=${i + 1}&lang=${lang}` }));
+            totalEpisodes = pageCheck.totalEpisodes;
+            detailMeta = { ...detailCheck, ...pageCheck };
+          }
+        }
         if (detailTotal > totalEpisodes) {
           logger.info({ provider, fullId, videoTotal: totalEpisodes, detailTotal }, 'Detail has more episodes, using detail');
           episodes = detailCheck.videos.length ? detailCheck.videos.map(v => ({
