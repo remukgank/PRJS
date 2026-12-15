@@ -1,56 +1,34 @@
-# Build Telegram Bot API 10.2
+# Build Telegram Bot API (lokal, VPS/VM)
 
-## Prerequisites
-- g++ 14.2.1 (via Nix)
-- cmake >= 3.10
-
-## Clone & Init
+## Prerequisites (Debian/Ubuntu)
 
 ```bash
-git clone --recursive https://github.com/tdlib/telegram-bot-api.git
-cd ~/workspace/telegram-bot-api
+sudo apt install -y build-essential cmake git libssl-dev zlib1g-dev gperf
 ```
 
-## Build
+## Clone & build
+
+Build di dalam repo ini (folder `telegram-bot-api/` gitignored), supaya
+`scraper/start-local-api.sh` menemukannya tanpa path absolut mesin lain:
 
 ```bash
-mkdir build
-cd build
-cmake -DCMAKE_BUILD_TYPE=Release ..
-cmake --build . --target telegram-bot-api -j4
+git clone --recursive https://github.com/tdlib/telegram-bot-api.git telegram-bot-api
+cmake -S telegram-bot-api -B telegram-bot-api/build -DCMAKE_BUILD_TYPE=Release
+cmake --build telegram-bot-api/build --target telegram-bot-api -j2
+./telegram-bot-api/build/telegram-bot-api --version
 ```
 
-## Verify
+RAM kecil: pakai `-j1` (build mati di tengah = OOM).
+
+## Start
+
+Isi `TELEGRAM_API_ID`/`TELEGRAM_API_HASH` di `.env`, lalu:
 
 ```bash
-cd /home/runner/workspace/telegram-bot-api/build
-./telegram-bot-api --version
-# Expected: Bot API 10.2
+pm2 start ecosystem.config.js --only prjs-local-api
+# atau manual foreground:
+bash scraper/start-local-api.sh
 ```
 
-## Restart Services
-
-```bash
-# Kill old local API
-kill $(pgrep -f telegram-bot-api) 2>/dev/null
-
-# Start new local API
-source /run/replit/env/latest && \
-setsid /home/runner/workspace/telegram-bot-api/build/telegram-bot-api \
-  --api-id "$TELEGRAM_API_ID" \
-  --api-hash "$TELEGRAM_API_HASH" \
-  --http-port "$TELEGRAM_API_PORT" \
-  --dir /tmp/tgapi-data \
-  --temp-dir /tmp/tgapi-temp \
-  --local --verbosity=2 > /dev/null 2>&1
-
-# Restart bot
-kill $(pgrep -f "node.*bot.js") 2>/dev/null
-source /run/replit/env/latest && \
-setsid node /home/runner/workspace/scraper/bot.js > /tmp/bot.log 2>&1
-```
-
-## Troubleshooting
-- Build mati di ~55% = OOM. **WAJIB** pakai `-j1`.
-- Kalau tetap mati: `cmake --build . --target telegram-bot-api -j1 CXXFLAGS="-O1 -g0"`
-- Cek progress: `tail -f /tmp/build.log`
+Data persisten di `data/telegram-bot-api/` (bukan `/tmp`, supaya tidak hilang
+saat restart). Port default 9091 (`TELEGRAM_API_PORT`).

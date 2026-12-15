@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 const fs = require('fs');
+const path = require('path');
+const ROOT = path.join(__dirname, '..');
 
 const dir = __dirname;
 const newFiles = fs.readdirSync(dir).filter(f => f.endsWith('_new.json'));
@@ -33,17 +35,17 @@ function slugify(title) {
 }
 
 const fileMap = {
-  flickreels: '/home/runner/workspace/scraper/flickreels.md',
-  shortmax: '/home/runner/workspace/scraper/shortmax.md',
-  reelshort: '/home/runner/workspace/scraper/reelshort.md',
-  netshort: '/home/runner/workspace/scraper/netshort.md',
-  stardusttv: '/home/runner/workspace/scraper/stardusttv.md',
-  dramabite: '/home/runner/workspace/dramabite.md',
-  dramabox: '/home/runner/workspace/drama_indonesia.txt',
+  flickreels: path.join(ROOT, 'scraper', 'flickreels.md'),
+  shortmax: path.join(ROOT, 'scraper', 'shortmax.md'),
+  reelshort: path.join(ROOT, 'scraper', 'reelshort.md'),
+  netshort: path.join(ROOT, 'scraper', 'netshort.md'),
+  stardusttv: path.join(ROOT, 'scraper', 'stardusttv.md'),
+  dramabite: path.join(ROOT, 'dramabite.md'),
+  dramabox: path.join(ROOT, 'drama_indonesia.txt'),
 };
 
 // ReelFren providers use a separate tracking file per provider
-const reelfrenDir = '/home/runner/workspace/scraper';
+const reelfrenDir = path.join(ROOT, 'scraper');
 
 for (const nf of newFiles) {
   const sub = nf.replace('_new.json', '');

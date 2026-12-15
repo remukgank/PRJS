@@ -1,5 +1,7 @@
 #!/usr/bin/env node
 const fs = require('fs');
+const path = require('path');
+const ROOT = path.join(__dirname, '..');
 
 const dir = __dirname;
 const newFiles = fs.readdirSync(dir).filter(f => f.endsWith('.json') && !f.includes('_new'));
@@ -23,19 +25,19 @@ for (const nf of newFiles) {
   let isReelFren = false;
 
   if (['flickreels', 'shortmax', 'reelshort', 'netshort', 'stardusttv'].includes(sub)) {
-    mdPath = '/home/runner/workspace/scraper/' + sub + '.md';
+    mdPath = path.join(ROOT, 'scraper', sub + '.md');
   } else if (sub === 'dramabite') {
-    mdPath = '/home/runner/workspace/dramabite.md';
+    mdPath = path.join(ROOT, 'dramabite.md');
   } else if (sub === 'dramabox') {
-    mdPath = '/home/runner/workspace/drama_indonesia.txt';
+    mdPath = path.join(ROOT, 'drama_indonesia.txt');
   } else if (sub.startsWith('reelfren_')) {
     // ReelFren per-provider: reelfren_happyshort.json -> reelfren_happyshort.md
     const provider = sub.replace('reelfren_', '');
-    mdPath = '/home/runner/workspace/scraper/reelfren_' + provider + '.md';
+    mdPath = path.join(ROOT, 'scraper', 'reelfren_' + provider + '.md');
     isReelFren = true;
   } else if (sub === 'reelfren') {
     // Full ReelFren scan (all providers)
-    mdPath = '/home/runner/workspace/scraper/reelfren.md';
+    mdPath = path.join(ROOT, 'scraper', 'reelfren.md');
     isReelFren = true;
   } else { continue; }
 

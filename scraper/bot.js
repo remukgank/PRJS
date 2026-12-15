@@ -960,9 +960,9 @@ async function waitForFlareSolverr(maxRetries = 30) {
   };
 
   function checkDiskSpace() {
-    // /home/runner/workspace hanya ada di Replit — di env lain (mis. WSL/lokal)
-    // pakai fallback pertama yang ada; kalau semua gagal cukup warn, jangan throw.
-    const candidates = ['/home/runner/workspace', __dirname, '/tmp', '/'];
+    // Cek disk tempat repo ini tinggal (VPS/VM), fallback pertama yang ada;
+    // kalau semua gagal cukup warn, jangan throw.
+    const candidates = [path.join(__dirname, '..'), __dirname, '/tmp', '/'];
     const dir = candidates.find((d) => { try { return fs.statSync(d).isDirectory(); } catch { return false; } });
     if (!dir) {
       logger.warn('checkDiskSpace dilewati: tidak ada path yang bisa dicek');
@@ -2713,7 +2713,7 @@ bot.on('message', safeHandler('message')(async (msg) => {
     }
 
     const { execFileSync } = require('child_process');
-    const df = execFileSync('df', ['-B1', '--output=avail,size', '/home/runner/workspace'], { encoding: 'utf8' });
+    const df = execFileSync('df', ['-B1', '--output=avail,size', path.join(__dirname, '..')], { encoding: 'utf8' });
     const parts = df.trim().split('\n')[1]?.split(/\s+/);
     if (parts) {
       const freeGb = (Number(parts[0]) / 1e9).toFixed(1);
@@ -5477,7 +5477,7 @@ bot.on('callback_query', safeHandler('callback')(async (query) => {
         }
       }).then(() => {
         const { execFileSync } = require('child_process');
-        const df = execFileSync('df', ['-B1', '--output=avail,size', '/home/runner/workspace'], { encoding: 'utf8' });
+        const df = execFileSync('df', ['-B1', '--output=avail,size', path.join(__dirname, '..')], { encoding: 'utf8' });
         const parts = df.trim().split('\n')[1]?.split(/\s+/);
         if (parts) {
           const freeGb = (Number(parts[0]) / 1e9).toFixed(1);

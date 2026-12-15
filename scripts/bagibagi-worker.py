@@ -147,21 +147,33 @@ def _ensure_browser():
                 f"chromedriver tidak ditemukan di {DRIVER_PATH}. Jalankan setup solver (.solver) sekali."
             )
         envp = _load_paths()
-        if os.environ.get("CHROME_BIN"):
-            pass
-        elif envp.get("CHROMIUM_BIN"):
-            os.environ["CHROME_BIN"] = envp["CHROMIUM_BIN"]
+        # Chromium sistem VPS: env > paths.env > PATH. Nilai boleh direktori
+        # bin atau file executable; normalkan ke file executable.
+        import shutil
+
+        candidate = (
+            os.environ.get("CHROME_BIN")
+            or os.environ.get("CHROMIUM_BIN")
+            or envp.get("CHROMIUM_BIN")
+            or shutil.which("chromium")
+            or shutil.which("chromium-browser")
+            or shutil.which("google-chrome")
+        )
+        if candidate and os.path.isdir(candidate):
+            for _name in ("chromium", "chromium-browser", "google-chrome"):
+                _p = os.path.join(candidate, _name)
+                if os.path.isfile(_p) and os.access(_p, os.X_OK):
+                    candidate = _p
+                    break
+        if not candidate or not os.path.isfile(candidate) or not os.access(candidate, os.X_OK):
+            raise RuntimeError(
+                "Chromium executable tidak ditemukan. Install paket sistem "
+                "(apt install -y chromium xvfb) atau set CHROME_BIN."
+            )
+        os.environ["CHROME_BIN"] = candidate
         if envp.get("XVFB_BIN"):
             os.environ["PATH"] = envp["XVFB_BIN"] + ":" + os.environ.get("PATH", "")
-        current_ld = os.environ.get("LD_LIBRARY_PATH", "")
-        extra = ":".join([envp["GLIB_LIB"], envp["NSS_LIB"], envp["XCB_LIB"], envp["NSPR_LIB"]])
-        if current_ld:
-            os.environ["LD_LIBRARY_PATH"] = extra + ":" + current_ld
-        else:
-            os.environ["LD_LIBRARY_PATH"] = extra
         os.environ.setdefault("HEADLESS", "true")
-        if not os.environ.get("CHROME_BIN"):
-            raise RuntimeError("Tidak bisa menentukan CHROME_BIN (periksa .solver/paths.env).")
 
         import utils
 

@@ -7,15 +7,14 @@ const API_BASE = 'https://api.vidara.so/v1';
 const VIDARA_KEY = process.env.VIDARA_API || '';
 
 function getKey() {
-  if (!VIDARA_KEY) {
-    const fromLast = '/run/replit/env/last';
-    if (fs.existsSync(fromLast)) {
-      const content = fs.readFileSync(fromLast, 'utf8');
-      const m = content.match(/VIDARA_API=(\S+)/);
-      if (m) return m[1];
-    }
+  if (VIDARA_KEY) return VIDARA_KEY;
+  for (const src of [path.join(__dirname, '..', '.env'), path.join(__dirname, '.env')]) {
+    try {
+      const m = fs.readFileSync(src, 'utf8').match(/^VIDARA_API=(\S+)/m);
+      if (m) return m[1].replace(/^["']|["']$/g, '');
+    } catch {}
   }
-  return VIDARA_KEY;
+  return '';
 }
 
 function apiUrl(endpoint, params = {}) {

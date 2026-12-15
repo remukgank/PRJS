@@ -14,8 +14,6 @@ function setDownloadsDir(dir) {
 function readEnv(name) {
   if (process.env[name]) return process.env[name];
   const sources = [
-    '/run/replit/env/last',
-    '/run/replit/env/latest',
     path.join(__dirname, '..', '.env'),
     path.join(__dirname, '.env'),
   ];

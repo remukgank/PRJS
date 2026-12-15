@@ -6,8 +6,9 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const CHROME = process.env.CHROME_BIN
-  || '/nix/store/qa9cnw4v5xkxyip6mb9kxqfq1z4x2dx1-chromium-138.0.7204.100/bin/chromium';
+const CHROME = process.env.CHROME_BIN || process.env.CHROMIUM_BIN
+  || ['/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/google-chrome']
+    .find((p) => fs.existsSync(p)) || 'chromium';
 const OUT = process.env.OUT_CSV || __dirname + '/../../docs/audit/2026-09-26-vidoy-link-check-220.csv';
 const from = Number(process.argv[2] || 1);
 const to = Number(process.argv[3] || 20);

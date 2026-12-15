@@ -1,10 +1,10 @@
 ---
 name: FlareSolverr runtime
-description: Batasan runtime FlareSolverr native di workspace Replit.
+description: Batasan runtime FlareSolverr di VPS/VM Debian/Ubuntu (tanpa nix/Replit).
 ---
 
-FlareSolverr native harus dipasangkan dengan Chromium dan library yang dibangun oleh setup solver, bukan Chromium lain yang ditemukan otomatis di `/repl/tools`. `undetected-chromedriver` juga mengharapkan `version_main` bertipe integer.
+FlareSolverr memakai Chromium sistem (`/usr/bin/chromium` dari paket apt) + Xvfb sistem. `CHROME_BIN` harus menunjuk ke file executable Chromium, bukan direktori `bin`; startup menormalkan direktori ke executable di dalamnya dan memvalidasi `-f`/`-x` sebelum start. `undetected-chromedriver` mengharapkan `version_main` bertipe integer.
 
-**Why:** Workspace menyediakan lebih dari satu Chromium; autodetection memilih versi berbeda dan menyebabkan driver gagal start atau status 127.
+**Why:** Path direktori membuat FlareSolverr crash-loop pada tes instalasi browser, sementara log yang hanya disimpan ke file menyamarkan penyebab dan bot akhirnya berjalan tanpa solver.
 
-**How to apply:** Startup solver harus menetapkan `CHROME_BIN` ke path dari `.solver/paths.env`, mengisi `LD_LIBRARY_PATH` dari path yang sama, dan mengonversi major version ke integer hanya saat memanggil `uc.Chrome`.
+**How to apply:** Setup sekali dengan `bash scripts/setup-flaresolverr.sh` (menulis `.solver/paths.env` dari paket sistem). Start foreground lewat `scraper/start-flaresolverr.sh` di bawah PM2/systemd — supervisor yang restart dan menampung log, bukan loop/tail di dalam script. Konversi major version ke integer hanya saat memanggil `uc.Chrome`.

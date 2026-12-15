@@ -53,60 +53,27 @@ bukan penentu — 34 commit tetap boleh jadi satu minor.
 Teladan dari repo: `v3.0.0 → v3.1.0` (minor) sudah memuat fitur baru
 `!dell` + tombol picker berwarna. Gunakan itu sebagai acuan, bukan intuisi sendiri.
 
-## 3. Proses & start bot (Replit)
+## 3. Proses & start bot (VPS/VM)
 
-- **Di Replit: JANGAN pakai pm2** (keputusan user, 2 Okt 2026). Start manual
-  **background** — foreground (`exec node scraper/bot.js` langsung) menahan
-  turn terminal dan log hanya terlihat di output command itu.
-- Resep start resmi (user):
-  ```bash
-  cd /home/runner/workspace && mkdir -p logs
-  setsid bash -lc '
-    source /run/replit/env/latest
-    exec node scraper/bot.js
-  ' > logs/telegram-bot-manual.log 2>&1 < /dev/null &
-  sleep 4
-  pgrep -f 'scraper/bot[.]js' | sort -n | tail -1 > logs/telegram-bot-manual.pid
-  ```
-  Catatan: `$!` = wrapper `setsid` (mati setelah fork) — **PID sejati wajib
-  diambil dengan `pgrep`**, bukan `echo $!` (insiden 2 Okt: PID file salah →
-  `kill` tidak mematikan bot). Pattern `bot[.]js` (bukan `bot.js`) supaya
-  pgrep tidak menangkap proses shell yang menjalankan perintahnya sendiri;
-  `sort -n | tail -1` mengambil node (PID terbesar), bukan wrapper yang
-  tersisa. Selalu verifikasi: `kill -0` + `ps -o cmd -p <pid>` harus
-  menunjukkan `node scraper/bot.js`.
-- Sebelum start/stop/restart: (1) **tidak ada** download/upload yang sedang
-  jalan, (2) **tidak ada** instance lain (`ps -eo pid,cmd | grep bot.js`).
-  Log proses manual = `logs/telegram-bot-manual.log` (**terpisah** dari
-  `logs/app.log` yang hanya era pm2).
-- Monitor: `tail -n 100 logs/telegram-bot-manual.log` — **JANGAN `tail -f`**
-  (tidak pernah selesai → menahan turn). Cek hidup:
-  `kill -0 "$(cat logs/telegram-bot-manual.pid)"`.
-  Stop: `kill "$(cat logs/telegram-bot-manual.pid)"`.
-- **Workflow Run (`.replit` = `node scraper/bot.js`) JANGAN dinyalakan** selama
-  proses manual masih hidup → pasti `409 Conflict` (insiden 2 Okt: 3
-  instance, 39× polling error). Workflow dinyalakan/dihentikan owner dari UI.
-- Hanya boleh **1** instance bot. `409 Conflict: terminated by other getUpdates
-  request` = ada instance lain → **matikan salah satu dulu**, jangan tambah
-  instance baru sebelum yakin tidak ada yang jalan.
-- `9router` (dari `start.sh`), FlareSolverr, dan `telegram-bot-api` local
-  (port 9091) = infrastruktur Replit. **Jangan pernah kill.** Proses selain
-  `scraper/bot.js` tetap butuh izin.
-- **Start/restart/stop bot = owner yang jalankan (keputusan 2 Okt 2026).**
-  Agent **tidak** men-start sendiri tanpa diminta — tugas agent: **monitor &
-  lapor** (`tail -n 100 logs/telegram-bot-manual.log`): bot mati, `409
-  Conflict`, error berulang. Kalau diminta start → resep di atas + dua syarat
-  wajib (tidak ada download, tidak ada instance lain).
-- **DILARANG matikan/restart proses bot yang dijalankan owner tanpa
-  persetujuan eksplisit owner.** Kalau ada 409 (dua instance): **lapor saja**
-  + tunjukkan perintah kill untuk owner jalankan — agent jangan kill sendiri.
-  (Pelanggaran 2 Okt: agent kill instance run-owner saat deploy → owner
-  marah: "lo dilarang matikan tanpa persetujuanku".)
-- **Instance Replit restart = proses manual ikut mati** (insiden 11:01 —
-  pid2 bootstrap baru, entrypoint `.replit` auto-start sendiri). Kalau log
-  berhenti mendadak / `kill -0` gagal → kemungkinan instance restart →
-  **lapor owner**, jangan diam-diam start sendiri.
-- Restart *instance* Replit menyentuh infrastruktur → tetap perlu izin.
+- Runtime produksi = **VPS/VM Debian/Ubuntu + PM2**. Bukan Replit, bukan nix:
+  jangan tambah lagi path `/home/runner`, `/run/replit`, `/nix/store`, atau
+  `nix build` ke kode/script. Chromium/Xvfb/python dari paket sistem apt.
+- Proses didefinisikan di `ecosystem.config.js` (`prjs-flaresolverr`,
+  `prjs-bagibagi-worker`, `prjs-local-api`, `prjs-bot`, `prjs-9router`,
+  `prjs-hokidrama`). Script start bersifat foreground + `exec`; restart dan
+  log urusan supervisor, bukan loop/`tail -f /dev/null` di dalam script.
+- Secret dari `.env` di root repo (lihat `.env.example`), tidak pernah commit.
+- Hanya boleh **1** instance bot. `409 Conflict: terminated by other
+  getUpdates request` = ada instance lain → **lapor saja** + tunjukkan
+  perintah stop-nya, agent jangan kill/restart bot owner tanpa persetujuan
+  eksplisit. Start bot juga hanya atas perintah owner, setelah cek tidak ada
+  download/upload jalan dan tidak ada instance lain.
+- Monitor: `pm2 status`, `pm2 logs prjs-bot --lines 100 --nostream`,
+  `curl http://127.0.0.1:8191/` untuk FlareSolverr. Jangan `tail -f` /
+  `pm2 logs` tanpa `--nostream` (menahan turn).
+- FlareSolverr setup sekali: `bash scripts/setup-flaresolverr.sh`.
+  `CHROME_BIN` wajib file executable, bukan direktori (lihat
+  `.agents/memory/flaresolverr-runtime.md`).
 
 ## 4. Aturan kode (pemicu regresi)
 

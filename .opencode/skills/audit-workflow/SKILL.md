@@ -1,6 +1,6 @@
 ---
 name: audit-workflow
-description: Use at the start of every session and whenever fixing bugs, changing code, or committing. Enforces: read skill at session start, proposal first before implementation, wait for user approval, strict scope, node --check + functional test scenario, API/endpoint cross-check against latest Telegram Bot API docs, audit log in docs/audit/, deploy via manual background start on Replit (AGENTS §3, no pm2; ask first) + verify before commit + push + version tag.
+description: Use at the start of every session and whenever fixing bugs, changing code, or committing. Enforces: read skill at session start, proposal first before implementation, wait for user approval, strict scope, node --check + functional test scenario, API/endpoint cross-check against latest Telegram Bot API docs, audit log in docs/audit/, deploy via PM2 on VPS/VM (AGENTS §3; bot start only on owner request) + verify before commit + push + version tag.
 ---
 
 # Audit Workflow
@@ -13,21 +13,18 @@ description: Use at the start of every session and whenever fixing bugs, changin
 3. **Cari potensi bug/error/ketidaksesuaian** → cross-check penggunaan API/endpoint dengan dokumentasi/response asli; cek bug kelas yang sama di call path saudara
 4. **Sumber kebenaran API = dokumentasi terbaru** https://core.telegram.org/bots/api (boleh fetch via jina.ai: `https://r.jina.ai/https://core.telegram.org/bots/api`); fitur wajib modern & profesional demi kenyamanan pengguna
 5. **Setelah selesai** → LOG perubahan (file apa saja yang kena + folder mana) di docs/audit/
-6. **Deploy dulu, baru commit**: restart bot sesuai AGENTS §3 (Replit =
-   **start manual background**, JANGAN pm2; jangan nyalakan Workflow Run saat
-   proses manual hidup) → verifikasi jalan normal → **baru** commit + push + **add tag versi** baru
-   - **Start/restart/stop bot = owner yang jalankan (2 Okt 2026)** — agent
-      cukup **monitor & lapor**; start hanya kalau diminta (syarat & resep di
-      AGENTS §3: tidak ada download, tidak ada instance lain, `9router` dkk. =
-      infrastruktur jangan pernah kill). Restart *instance* Replit = perlu izin.
+6. **Deploy dulu, baru commit**: deploy di VPS/VM lewat PM2 sesuai AGENTS §3
+   → verifikasi jalan normal → **baru** commit + push + **add tag versi** baru
+   - **Start/restart/stop bot = owner yang jalankan** — agent cukup
+     **monitor & lapor**; start hanya kalau diminta (syarat di AGENTS §3:
+     tidak ada download, tidak ada instance lain).
    - **DILARANG kill/restart proses bot milik owner tanpa persetujuan eksplisit
-      owner** — kalau 409/duplikat: lapor + beri perintah kill untuk owner
-      jalankan sendiri (AGENTS §3).
-    - Resep start/stop/monitor = **AGENTS §3** (PID via `pgrep`, log di
-      `logs/telegram-bot-manual.log`, `tail -n` jangan `tail -f`).
-    - Verifikasi: 1 proses `bot.js`, `kill -0 $(cat logs/telegram-bot-manual.pid)`,
-      log startup `Bot running` + `Polling started`, tanpa `409 Conflict`,
-      dan kode yang jalan = HEAD
+     owner** — kalau 409/duplikat: lapor + beri perintah stop untuk owner
+     jalankan sendiri (AGENTS §3).
+   - Resep start/stop/monitor = **AGENTS §3** (PM2 `ecosystem.config.js`,
+     log di `logs/`, `pm2 logs --nostream` jangan `tail -f`).
+   - Verifikasi: 1 proses `bot.js`, log startup tanpa `409 Conflict`,
+     FlareSolverr menjawab di `:8191`, dan kode yang jalan = HEAD.
    - **Tag wajib lengkap & proporsional** terhadap besar perubahan: `v<major>.<minor>.<patch>` — kecil (patch) / sedang (minor) / besar (major)
    - **Penentu utama: ada yang rusak atau tidak.** Kalau tidak ada konsumen lama
      yang harus berubah → **minor**, sesederhana quantify fiturnya. Banyaknya

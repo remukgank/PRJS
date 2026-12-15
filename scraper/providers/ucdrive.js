@@ -18,7 +18,25 @@ const { URLSearchParams } = require('url');
 const { logger } = require('../logger');
 
 const API_BASE = 'https://m-intldrive.ucweb.com';
-const CHROMIUM = '/nix/store/qa9cnw4v5xkxyip6mb9kxqfq1z4x2dx1-chromium-138.0.7204.100/bin/chromium';
+function resolveChromium() {
+  const candidates = [process.env.CHROME_BIN, process.env.CHROMIUM_BIN,
+    '/usr/bin/chromium', '/usr/bin/chromium-browser',
+    '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable'];
+  for (const c of candidates) {
+    if (!c) continue;
+    try {
+      const st = fs.statSync(c);
+      if (st.isDirectory()) {
+        for (const name of ['chromium', 'chromium-browser', 'google-chrome']) {
+          const p = path.join(c, name);
+          if (fs.existsSync(p)) return p;
+        }
+      } else if (st.isFile()) return c;
+    } catch {}
+  }
+  return 'chromium';
+}
+const CHROMIUM = resolveChromium();
 
 function getCookie() {
   const c = process.env.UC_DRIVE_COOKIE;

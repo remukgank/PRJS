@@ -62,8 +62,12 @@ VDL/
 data/
 transfer_data/
 
-# solver (nix store paths + vendored deps)
+# solver (vendored deps + paths.env mesin ini)
 .solver/
+
+# secret + artefak build lokal
+.env
+/result
 
 # opencode config (berisi apiKey lokal, jangan commit)
 /opencode.json
@@ -76,3 +80,4 @@ transfer_data/
 # next.js build artifacts
 hokidrama/.next/
 hokidrama/next.config*
+backups/
