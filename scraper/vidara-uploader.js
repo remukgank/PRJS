@@ -208,7 +208,111 @@ async function deleteVideo(filecode, accountIdx = null) {
 // secara reliable ke http.request node (hang) — divergen dengan metode VDL.
 // Mengembalikan { code, url, host } supaya pemanggil bisa menyimpan host ASLI
 // dari respons API (lihat extractUploadRef).
-async function uploadFileRef(filePath, onProgress = null) {
+
+// ─── Fallback remote upload (15 Des 2026) ────────────────────────────────────
+// Upload multipart langsung bisa gagal/timeout di server Vidara (OFES-022
+// 1,3 GB kepotong ~180 dtk). Fallback: sajikan file sementara lewat URL
+// publik acak (instabox-port), Vidara menarik sendiri via /upload/url, lalu
+// server+publish langsung ditutup. Token acak 32 hex, timeout keras 15 menit.
+const http = require('http');
+const crypto = require('crypto');
+const { spawn } = require('child_process');
+
+function cloudflaredBin() {
+  const candidates = [
+    readEnv('CLOUDFLARED_BIN'),
+    path.join(process.env.HOME || '', '.local/bin/cloudflared'),
+    'cloudflared',
+  ].filter(Boolean);
+  for (const c of candidates) if (c === 'cloudflared' || fs.existsSync(c)) return c;
+  return null;
+}
+
+async function openPublicTunnel(port) {
+  try {
+    const out = await new Promise((resolve, reject) => {
+      execFile('instabox-port', ['publish', String(port), '--name', 'vidara-remote', '--public', '--json'],
+        { timeout: 30000, maxBuffer: 1024 * 1024 },
+        (err, stdout, stderr) => err ? reject(new Error(String(stderr || err.message).slice(0, 200))) : resolve(stdout));
+    });
+    const info = JSON.parse(out.slice(out.indexOf('{'), out.lastIndexOf('}') + 1));
+    if (!info.url) throw new Error('instabox-port: url kosong');
+    return {
+      base: String(info.url).replace(/\/+$/, ''),
+      close: () => { execFile('instabox-port', ['unpublish', String(port)], () => {}); },
+    };
+  } catch (e) { /* lanjut provider lain */ }
+  try {
+    const localtunnel = require('localtunnel');
+    const t = await localtunnel({ port });
+    return { base: t.url, close: () => { try { t.close(); } catch {} } };
+  } catch (e) { /* lanjut cloudflared */ }
+  const bin = cloudflaredBin();
+  if (!bin) throw new Error('tidak ada provider tunnel');
+  const tunnel = spawn(bin, ['tunnel', '--no-autoupdate', '--url', 'http://127.0.0.1:' + port],
+    { stdio: ['ignore', 'pipe', 'pipe'] });
+  const base = await new Promise((resolve, reject) => {
+    let buf = '';
+    const timer = setTimeout(() => reject(new Error('cloudflared tunnel timeout 60 dtk')), 60000);
+    const onData = (d) => {
+      buf += d.toString();
+      const m = buf.match(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/);
+      if (m) { clearTimeout(timer); resolve(m[0]); }
+    };
+    tunnel.stdout.on('data', onData);
+    tunnel.stderr.on('data', onData);
+    tunnel.once('exit', (code) => { clearTimeout(timer); reject(new Error('cloudflared exit ' + code)); });
+  });
+  return { base, close: () => { try { tunnel.kill('SIGTERM'); } catch {} } };
+}
+
+async function uploadFileRemote(filePath) {
+  const stat = fs.statSync(filePath);
+  const token = crypto.randomBytes(16).toString('hex');
+  const ext = path.extname(filePath) || '.mp4';
+  const server = http.createServer((req, res) => {
+    if (!req.url || !req.url.startsWith('/' + token)) { res.writeHead(404); return res.end(); }
+    res.writeHead(200, {
+      'Content-Type': 'video/mp4',
+      'Content-Length': stat.size,
+      'Content-Disposition': 'attachment; filename="video' + ext + '"',
+    });
+    if (req.method === 'HEAD') return res.end();
+    fs.createReadStream(filePath).pipe(res);
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const port = server.address().port;
+  let tunnel;
+  const cleanup = () => { try { tunnel && tunnel.close(); } catch {} try { server.closeAllConnections(); } catch {} try { server.close(); } catch {} };
+  try {
+    tunnel = await openPublicTunnel(port);
+    const publicBase = tunnel.base;
+    let reachable = false;
+    for (let i = 0; i < 20 && !reachable; i++) {
+      try {
+        const probe = await fetch(publicBase + '/' + token + '/video' + ext, { method: 'HEAD' });
+        reachable = probe.ok;
+      } catch {}
+      if (!reachable) await new Promise(r => setTimeout(r, 3000));
+    }
+    if (!reachable) throw new Error('tunnel belum bisa diakses publik');
+    const fileUrl = publicBase + '/' + token + '/video' + ext;
+    const data = await Promise.race([
+      vidaraCall('/upload/url', { url: fileUrl }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('remote upload timeout 15 menit')), 900000)),
+    ]);
+    const code = data?.data?.filecode || data?.filecode || data?.result?.filecode;
+    if (!code) throw new Error('remote upload: filecode kosong — ' + JSON.stringify(data).slice(0, 200));
+    return { code, url: 'https://vidara.to/e/' + code, host: 'vidara.to', remote: true };
+  } finally {
+    cleanup();
+  }
+}
+
+async function uploadFileRefDirect(filePath, onProgress = null) {
   if (!VIDARA_KEY) throw new Error('VIDARA_API kosong');
   const server = await getUploadServer();
   if (!server) throw new Error('upload_server tidak didapat');
@@ -231,6 +335,30 @@ async function uploadFileRef(filePath, onProgress = null) {
       });
     }
   });
+}
+
+// Upload langsung dulu; gagal/timeout → fallback remote upload.
+// VIDARA_FORCE_REMOTE=1 memaksa jalur fallback (untuk tes).
+async function uploadFileRemoteRetry(filePath) {
+  let lastErr;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try { return await uploadFileRemote(filePath); }
+    catch (err) {
+      lastErr = err;
+      if (attempt < 3) await new Promise(r => setTimeout(r, attempt * 15000));
+    }
+  }
+  throw lastErr;
+}
+
+async function uploadFileRef(filePath, onProgress = null) {
+  if (readEnv('VIDARA_FORCE_REMOTE') === '1') return uploadFileRemoteRetry(filePath);
+  try {
+    return await uploadFileRefDirect(filePath, onProgress);
+  } catch (err) {
+    if (/daily\s+upload\s+limit/i.test(String(err.message))) throw err;
+    return uploadFileRemoteRetry(filePath);
+  }
 }
 
 // Versi lama: pemanggil drama hanya butuh kode.
