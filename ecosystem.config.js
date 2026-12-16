@@ -38,15 +38,6 @@ module.exports = {
       ...log('bagibagi-worker'),
     },
     {
-      name: 'prjs-local-api',
-      script: 'bash',
-      args: 'scraper/start-local-api.sh',
-      cwd: ROOT,
-      autorestart: true,
-      env: { TELEGRAM_API_PORT: '9091' },
-      ...log('local-api'),
-    },
-    {
       name: 'prjs-bot',
       script: 'scraper/bot.js',
       cwd: ROOT,
