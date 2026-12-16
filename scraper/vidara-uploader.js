@@ -306,6 +306,20 @@ async function uploadFileRemote(filePath) {
     ]);
     const code = data?.data?.filecode || data?.filecode || data?.result?.filecode;
     if (!code) throw new Error('remote upload: filecode kosong — ' + JSON.stringify(data).slice(0, 200));
+    // /upload/url hanya mendaftarkan file; Vidara menariknya async.
+    // Menutup tunnel di sini -> status error -> link 404. Tahan sampai aktif.
+    const deadline = Date.now() + 30 * 60 * 1000;
+    let status = '';
+    while (Date.now() < deadline) {
+      await new Promise(r => setTimeout(r, 15000));
+      try {
+        const info = await vidaraCall('/video/info', { filecode: code });
+        status = String(info?.result?.[0]?.status || '');
+      } catch {}
+      if (status === 'active') break;
+      if (status === 'error') throw new Error('remote upload status error (' + code + ')');
+    }
+    if (status !== 'active') throw new Error('remote upload belum aktif 30 menit (' + code + ', status=' + (status || '?') + ')');
     return { code, url: 'https://vidara.to/e/' + code, host: 'vidara.to', remote: true };
   } finally {
     cleanup();
